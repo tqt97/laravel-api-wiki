@@ -1,13 +1,10 @@
 import { marked } from 'marked';
+import { articleManifest } from './generated/manifest';
 import { validateArticles } from './validate';
-import firstOrFail from '../../content/articles/collection-first-or-fail.md?raw';
-import collectionFirst from '../../content/articles/collection-first.md?raw';
-import eloquentFirstOrFail from '../../content/articles/eloquent-first-or-fail.md?raw';
-import eloquentFindOrFail from '../../content/articles/eloquent-find-or-fail.md?raw';
-import arrayFilter from '../../content/articles/php-array-filter.md?raw';
-import nullCoalescing from '../../content/articles/php-null-coalescing.md?raw';
 
-export interface Article {
+export type ArticleKind = 'api' | 'article';
+
+export interface ArticleMeta {
   id: string;
   title: string;
   summary: string;
@@ -19,17 +16,19 @@ export interface Article {
   tags: string[];
   related: string[];
   updated: string;
+  kind: ArticleKind;
+  sourcePath: string;
+}
+
+export interface Article extends ArticleMeta {
   body: string;
   html: string;
 }
-const rawArticles = [
-  firstOrFail,
-  collectionFirst,
-  eloquentFirstOrFail,
-  eloquentFindOrFail,
-  arrayFilter,
-  nullCoalescing,
-];
+
+const rawArticleLoaders = import.meta.glob<string>('../../content/articles/**/*.md', {
+  query: '?raw',
+  import: 'default',
+});
 
 const escapeHtml = (value: string) =>
   value
@@ -43,9 +42,10 @@ function highlightCode(source: string, language: string): string {
   const normalizedLanguage = language.toLowerCase();
   const escapedSource = escapeHtml(source);
   const placeholders: string[] = [];
+  const placeholderStart = 0xe000;
   const preserve = (value: string, className: string) => {
     placeholders.push(`<span class="token-${className}">${value}</span>`);
-    return `\u0000${placeholders.length - 1}\u0000`;
+    return `\u0000${String.fromCharCode(placeholderStart + placeholders.length - 1)}\u0000`;
   };
 
   let highlighted = escapedSource
@@ -75,8 +75,8 @@ function highlightCode(source: string, language: string): string {
     (value: string) => `<span class="token-number">${value}</span>`,
   );
   highlighted = highlighted.replace(
-    /\u0000(\d+)\u0000/g,
-    (_match: string, index: string) => placeholders[Number(index)],
+    /\u0000([\uE000-\uF8FF])\u0000/g,
+    (_match: string, index: string) => placeholders[index.charCodeAt(0) - placeholderStart],
   );
   return highlighted;
 }
@@ -85,41 +85,39 @@ const markdownRenderer = new marked.Renderer();
 markdownRenderer.code = ({ text, lang }) => {
   const language = (lang || 'text').split(/[\s{]/, 1)[0].toLowerCase();
   const label = language === 'text' ? 'TEXT' : language.toUpperCase();
-  return `<div class="code-block" data-language="${escapeHtml(language)}"><div class="code-toolbar"><span class="code-language">${label}</span><button type="button" class="code-copy" aria-label="Sao chép đoạn mã"><span>Copy</span></button></div><pre><code class="language-${escapeHtml(language)}">${highlightCode(text, language)}</code></pre></div>`;
+  return `<div class="code-block" data-language="${escapeHtml(language)}"><div class="code-toolbar"><span class="code-language">${label}</span><button type="button" class="code-copy" aria-label="Sao chép đoạn mã" aria-live="polite"><span>Copy</span></button></div><pre><code class="language-${escapeHtml(language)}">${highlightCode(text, language)}</code></pre></div>`;
+};
+const defaultBlockquoteRenderer = markdownRenderer.blockquote.bind(markdownRenderer);
+markdownRenderer.blockquote = (token) => {
+  const { text } = token;
+  const match = text.match(/^\[!?([A-Z]+)\]\s*\n?([\s\S]*)$/i);
+  if (!match || !['NOTE', 'IMPORTANT', 'WARNING', 'TIP'].includes(match[1].toUpperCase())) {
+    return defaultBlockquoteRenderer(token);
+  }
+  const type = match[1].toLowerCase();
+  const content = marked.parseInline(match[2].trim());
+  return `<aside class="admonition admonition-${type}"><div class="admonition-content">${content}</div></aside>`;
 };
 const defaultTableRenderer = markdownRenderer.table.bind(markdownRenderer);
 markdownRenderer.table = (token) =>
   `<div class="table-scroll">${defaultTableRenderer(token)}</div>`;
 
-function parse(raw: string): Article {
-  const [, frontmatter = '', body = raw] =
-    raw.match(/^---\s*\n([\s\S]*?)\n---\s*\n([\s\S]*)$/) ?? [];
-  const meta: Record<string, string> = {};
-  for (const line of frontmatter.split('\n')) {
-    const match = line.match(/^([\w-]+):\s*(.*)$/);
-    if (match) meta[match[1]] = match[2];
-  }
-  const list = (key: string) =>
-    (meta[key]?.match(/\[([^\]]*)\]/)?.[1] ?? '')
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean);
+function parse(raw: string, metadata: ArticleMeta): Article {
+  const body = raw.match(/^---\s*\n[\s\S]*?\n---\s*\n([\s\S]*)$/)?.[1] ?? raw;
   return {
-    id: meta.id,
-    title: meta.title,
-    summary: meta.summary,
-    category: meta.category,
-    language: meta.language,
-    source: meta.source,
-    version: meta.version,
-    level: meta.level,
-    tags: list('tags'),
-    related: list('related'),
-    updated: meta.updated,
+    ...metadata,
     body,
     html: marked.parse(body, { renderer: markdownRenderer }) as string,
   };
 }
-export const articles = rawArticles.map(parse);
+
+export const articles = articleManifest;
 export const categories = [...new Set(articles.map((a) => a.category))];
 validateArticles(articles);
+
+export async function loadArticle(article: ArticleMeta): Promise<Article> {
+  const sourceKey = `../../content/${article.sourcePath}`;
+  const loader = rawArticleLoaders[sourceKey];
+  if (!loader) throw new Error(`Content source not found: ${article.sourcePath}`);
+  return parse(await loader(), article);
+}

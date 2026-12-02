@@ -1,28 +1,41 @@
 import { useEffect, useMemo, useState } from 'react';
 import Fuse from 'fuse.js';
 import { ArrowUp } from 'lucide-react';
-import { articles, categories, type Article } from '../content';
+import { articles, categories, loadArticle, type Article, type ArticleMeta } from '../content';
+import { CatalogIndex } from '../components/CatalogIndex';
 import { ArticleReader } from '../components/ArticleReader';
 import { Sidebar } from '../components/Sidebar';
 import { SiteHeader } from '../components/SiteHeader';
 import { TableOfContents } from '../components/TableOfContents';
 import { articleUrl, readRoute, resolveRouteArticle, tagUrl } from './routes';
-import { updateSeo } from './seo';
+import { updateIndexSeo, updateSeo } from './seo';
+
+type ContentMode = 'api' | 'articles';
 
 export function App() {
   const initialRoute = readRoute();
   const initialArticle = resolveRouteArticle(initialRoute, articles);
+  const apiArticles = articles.filter((article) => !article.id.startsWith('topic-'));
+  const topicArticles = articles.filter((article) => article.id.startsWith('topic-'));
+  const initialContentMode: ContentMode = initialArticle.id.startsWith('topic-')
+    ? 'articles'
+    : 'api';
   const [selectedArticleId, setSelectedArticleId] = useState(initialArticle.id);
+  const [loadedArticle, setLoadedArticle] = useState<Article | null>(null);
+  const [isArticleLoading, setIsArticleLoading] = useState(false);
+  const [articleLoadError, setArticleLoadError] = useState<string | null>(null);
+  const [isIndexPage, setIsIndexPage] = useState(initialRoute.isIndex);
+  const [contentMode, setContentMode] = useState<ContentMode>(initialContentMode);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('Tất cả');
   const [selectedTag, setSelectedTag] = useState(initialRoute.tag);
   const [isDarkMode, setIsDarkMode] = useState(localStorage.getItem('theme') === 'dark');
   const [isMobileNavigationOpen, setIsMobileNavigationOpen] = useState(false);
   const [isTocVisible, setIsTocVisible] = useState(true);
   const [activeSectionId, setActiveSectionId] = useState('');
 
-  const selectedArticle =
+  const selectedArticleMeta =
     articles.find((article) => article.id === selectedArticleId) ?? articles[0];
+  const contentArticles = contentMode === 'api' ? apiArticles : topicArticles;
   const searchIndex = useMemo(
     () =>
       new Fuse(articles, {
@@ -31,7 +44,6 @@ export function App() {
           { name: 'summary', weight: 0.24 },
           { name: 'tags', weight: 0.14 },
           { name: 'category', weight: 0.1 },
-          { name: 'body', weight: 0.1 },
         ],
         threshold: 0.34,
         includeScore: true,
@@ -43,26 +55,27 @@ export function App() {
   const visibleArticles = useMemo(() => {
     let items = searchQuery.trim()
       ? searchIndex.search(searchQuery.trim()).map((result) => result.item)
-      : articles;
-    if (selectedCategory !== 'Tất cả')
-      items = items.filter((article) => article.category === selectedCategory);
+      : contentArticles;
+    if (searchQuery.trim()) {
+      items = items.filter((article) => contentArticles.some((item) => item.id === article.id));
+    }
     if (selectedTag) items = items.filter((article) => article.tags.includes(selectedTag));
     return items;
-  }, [searchQuery, selectedCategory, selectedTag, searchIndex]);
+  }, [contentArticles, searchQuery, selectedTag, searchIndex]);
   const sectionHeadings = useMemo(
     () =>
-      [...selectedArticle.body.matchAll(/^## (.+)$/gm)].map((match, index) => ({
+      [...(loadedArticle?.body ?? '').matchAll(/^## (.+)$/gm)].map((match, index) => ({
         id: `section-${index}`,
         title: match[1],
       })),
-    [selectedArticle],
+    [loadedArticle],
   );
-  const relatedArticles = selectedArticle.related
+  const relatedArticles = selectedArticleMeta.related
     .map((id) => articles.find((article) => article.id === id))
-    .filter((article): article is Article => Boolean(article));
+    .filter((article): article is ArticleMeta => Boolean(article));
   const availableTags = useMemo(
-    () => [...new Set(articles.flatMap((article) => article.tags))].slice(0, 8),
-    [],
+    () => [...new Set(contentArticles.flatMap((article) => article.tags))].slice(0, 8),
+    [contentArticles],
   );
 
   useEffect(() => {
@@ -71,21 +84,72 @@ export function App() {
   }, [isDarkMode]);
 
   useEffect(() => {
+    if (!isMobileNavigationOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileNavigationOpen]);
+
+  useEffect(() => {
+    if (isIndexPage) {
+      setLoadedArticle(null);
+      setIsArticleLoading(false);
+      setArticleLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    setIsArticleLoading(true);
+    setArticleLoadError(null);
+    loadArticle(selectedArticleMeta)
+      .then((article) => {
+        if (!cancelled) setLoadedArticle(article);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          console.error(error);
+          setArticleLoadError('Không tải được nội dung bài viết này.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsArticleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isIndexPage, selectedArticleMeta]);
+
+  useEffect(() => {
     const isTagPage = window.location.pathname.startsWith('/tag/');
-    if (!isTagPage && window.location.pathname !== articleUrl(selectedArticle.id))
-      history.replaceState(null, '', articleUrl(selectedArticle.id));
-    updateSeo(selectedArticle, isTagPage, selectedTag);
+    if (isIndexPage) {
+      updateIndexSeo();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setActiveSectionId('');
+      return;
+    }
+    if (!isTagPage && window.location.pathname !== articleUrl(selectedArticleMeta.id))
+      history.replaceState(null, '', articleUrl(selectedArticleMeta.id));
+    updateSeo(selectedArticleMeta, isTagPage, selectedTag);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setActiveSectionId(sectionHeadings[0]?.id ?? '');
-  }, [selectedArticle.id, selectedArticle.title, selectedTag, sectionHeadings]);
+  }, [
+    isIndexPage,
+    selectedArticleMeta.id,
+    selectedArticleMeta.title,
+    selectedTag,
+    sectionHeadings,
+  ]);
 
   useEffect(() => {
     const handleRouteChange = () => {
       const route = readRoute();
-      setSelectedArticleId(resolveRouteArticle(route, articles).id);
+      const routeArticle = resolveRouteArticle(route, articles);
+      setIsIndexPage(route.isIndex);
+      setSelectedArticleId(routeArticle.id);
+      setContentMode(routeArticle.id.startsWith('topic-') ? 'articles' : 'api');
       setSelectedTag(route.tag);
       setSearchQuery('');
-      setSelectedCategory('Tất cả');
     };
     window.addEventListener('popstate', handleRouteChange);
     return () => window.removeEventListener('popstate', handleRouteChange);
@@ -108,7 +172,7 @@ export function App() {
     );
     headings.forEach((heading) => observer.observe(heading));
     return () => observer.disconnect();
-  }, [selectedArticle.id, sectionHeadings]);
+  }, [selectedArticleMeta.id, sectionHeadings]);
 
   useEffect(() => {
     const updateReadingState = () => {
@@ -125,16 +189,17 @@ export function App() {
       window.removeEventListener('scroll', updateReadingState);
       window.removeEventListener('resize', updateReadingState);
     };
-  }, [selectedArticle.id, isTocVisible]);
+  }, [selectedArticleMeta.id, isTocVisible]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        document.querySelector<HTMLInputElement>('#search')?.focus();
+        document.querySelector<HTMLInputElement>('#header-search')?.focus();
       }
       if (event.key === 'Escape') {
         setSearchQuery('');
+        setIsMobileNavigationOpen(false);
         document.activeElement instanceof HTMLElement && document.activeElement.blur();
       }
     };
@@ -142,27 +207,33 @@ export function App() {
     return () => window.removeEventListener('keydown', handleShortcut);
   }, []);
 
-  const openArticle = (article: Article) => {
+  const openArticle = (article: ArticleMeta) => {
+    setIsIndexPage(false);
     setSelectedArticleId(article.id);
+    setContentMode(article.id.startsWith('topic-') ? 'articles' : 'api');
     setSelectedTag('');
     setIsMobileNavigationOpen(false);
     history.pushState(null, '', articleUrl(article.id));
   };
+  const switchContentMode = (mode: ContentMode) => {
+    setContentMode(mode);
+    setIsIndexPage(true);
+    setSearchQuery('');
+    setSelectedTag('');
+    history.pushState(null, '', '/');
+  };
   const clearFilters = () => {
     setSearchQuery('');
     setSelectedTag('');
-    setSelectedCategory('Tất cả');
-    history.pushState(null, '', articleUrl(selectedArticle.id));
+    history.pushState(null, '', articleUrl(selectedArticleMeta.id));
   };
   const setTagFilter = (tag: string) => {
     setSelectedTag(tag);
     setSearchQuery('');
-    setSelectedCategory('Tất cả');
     history.pushState(null, '', tagUrl(tag));
   };
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    setSelectedCategory('Tất cả');
     setSelectedTag('');
   };
   const selectSection = (sectionId: string) => {
@@ -174,35 +245,65 @@ export function App() {
     <div className="app-shell">
       <div className="reading-progress" aria-hidden="true" />
       <SiteHeader
-        articleCount={articles.length}
+        apiCount={apiArticles.length}
+        articleCount={topicArticles.length}
+        contentMode={contentMode}
         isDarkMode={isDarkMode}
         isMobileNavigationOpen={isMobileNavigationOpen}
+        searchQuery={searchQuery}
+        onContentModeChange={switchContentMode}
+        onSearchChange={handleSearchChange}
         onToggleTheme={() => setIsDarkMode(!isDarkMode)}
         onToggleMobileNavigation={() => setIsMobileNavigationOpen(!isMobileNavigationOpen)}
       />
+      {isMobileNavigationOpen && (
+        <button
+          className="mobile-nav-overlay"
+          onClick={() => setIsMobileNavigationOpen(false)}
+          aria-label="Đóng danh mục"
+        />
+      )}
       <div className="workspace">
         <Sidebar
-          articles={articles}
-          categories={categories}
+          contentMode={contentMode}
+          apiCount={apiArticles.length}
+          articleCount={topicArticles.length}
           visibleArticles={visibleArticles}
-          selectedArticleId={selectedArticle.id}
-          selectedCategory={selectedCategory}
+          selectedArticleId={isIndexPage ? '' : selectedArticleMeta.id}
           searchQuery={searchQuery}
           selectedTag={selectedTag}
           isMobileNavigationOpen={isMobileNavigationOpen}
-          onSearchChange={handleSearchChange}
-          onCategoryChange={setSelectedCategory}
+          onContentModeChange={switchContentMode}
           onClearFilters={clearFilters}
           onOpenArticle={openArticle}
         />
-        <ArticleReader
-          article={selectedArticle}
-          relatedArticles={relatedArticles}
-          onToggleToc={() => setIsTocVisible(!isTocVisible)}
-          onTagFilter={setTagFilter}
-          onOpenArticle={openArticle}
-        />
-        {isTocVisible && (
+        {isIndexPage ? (
+          <CatalogIndex
+            apiArticles={apiArticles}
+            topicArticles={topicArticles}
+            categories={categories}
+            contentMode={contentMode}
+            onContentModeChange={switchContentMode}
+            onOpenArticle={openArticle}
+          />
+        ) : isArticleLoading ? (
+          <main className="reader article-loading">Đang tải nội dung…</main>
+        ) : articleLoadError ? (
+          <main className="reader article-error" role="alert">
+            {articleLoadError}
+          </main>
+        ) : !loadedArticle ? (
+          <main className="reader article-loading">Đang tải nội dung…</main>
+        ) : (
+          <ArticleReader
+            article={loadedArticle}
+            relatedArticles={relatedArticles}
+            onToggleToc={() => setIsTocVisible(!isTocVisible)}
+            onTagFilter={setTagFilter}
+            onOpenArticle={openArticle}
+          />
+        )}
+        {!isIndexPage && isTocVisible && (
           <TableOfContents
             headings={sectionHeadings}
             activeSectionId={activeSectionId}
@@ -216,9 +317,9 @@ export function App() {
         className="back-to-top"
         onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
         aria-label="Về đầu trang"
+        title="Về đầu trang"
       >
         <ArrowUp size={16} />
-        <span>Đầu trang</span>
       </button>
     </div>
   );

@@ -27,12 +27,23 @@ const addMeta = (html, attribute, key, content) => {
   return html.replace(pattern, `<meta ${attribute}="${key}" content="${escapeHtml(content)}" />`);
 };
 
-const files = await readdir(articleDirectory);
+async function walk(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const target = path.join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await walk(target)));
+    else if (entry.isFile() && entry.name.endsWith('.md')) files.push(target);
+  }
+  return files;
+}
+
+const files = await walk(articleDirectory);
 const articlePages = [];
 const tags = new Set();
 
-for (const file of files.filter((entry) => entry.endsWith('.md'))) {
-  const source = await readFile(path.join(articleDirectory, file), 'utf8');
+for (const file of files) {
+  const source = await readFile(file, 'utf8');
   const frontmatter = source.match(/^---\s*\n([\s\S]*?)\n---/m)?.[1] ?? '';
   const value = (key) => frontmatter.match(new RegExp(`^${key}:\\s*(.*)$`, 'm'))?.[1]?.trim() ?? '';
   const articleId = value('id');
@@ -62,8 +73,10 @@ const createPage = ({ title, description, type, route, updated }) => {
   html = addMeta(html, 'property', 'og:title', title);
   html = addMeta(html, 'property', 'og:description', description);
   html = addMeta(html, 'property', 'og:type', type);
+  html = addMeta(html, 'property', 'og:image', `${siteUrl}/api-index-og.svg`);
   html = addMeta(html, 'name', 'twitter:title', title);
   html = addMeta(html, 'name', 'twitter:description', description);
+  html = addMeta(html, 'name', 'twitter:image', `${siteUrl}/api-index-og.svg`);
   html = html.replace(
     '</head>',
     `<meta property="og:url" content="${escapeHtml(canonical)}" />\n  </head>`,

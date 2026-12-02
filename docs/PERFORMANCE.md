@@ -10,19 +10,22 @@
 ## Hiện trạng
 
 - Static Vite output phù hợp CDN; search Fuse index được tạo một lần qua `useMemo`.
-- Markdown HTML được parse lúc module load, không parse lại mỗi keystroke.
-- Search theo weighted title/summary/tags/category/body.
+- Metadata được load lúc module khởi động; Markdown HTML chỉ parse khi mở article.
+- Search theo weighted title/summary/tags/category trên metadata; body không còn nằm trong initial bundle.
 - Responsive sidebar biến thành drawer; có reduced-motion support.
 - Font dùng system stack có fallback tiếng Việt, không có Google Fonts request.
 
 ## Scale-up triggers
 
-Khi corpus lớn hoặc bundle/search latency tăng:
-1. Sinh manifest chỉ gồm metadata/search fields ở build time.
+Hiện trạng đã xử lý:
+1. Sinh manifest metadata ở build time.
 2. Tách body thành per-article chunk và lazy-load khi mở bài.
-3. Debounce search chỉ khi profiling cho thấy cần.
-4. Dùng Worker nếu fuzzy search gây long task trên thiết bị mục tiêu.
-5. Đo bundle, Lighthouse/Web Vitals và search latency trước/sau.
+
+Khi corpus tiếp tục lớn:
+1. Tách manifest/search index theo content type.
+2. Debounce search chỉ khi profiling cho thấy cần.
+3. Dùng Worker nếu fuzzy search gây long task trên thiết bị mục tiêu.
+4. Đo bundle, Lighthouse/Web Vitals và search latency trước/sau.
 
 ## UX yêu cầu
 

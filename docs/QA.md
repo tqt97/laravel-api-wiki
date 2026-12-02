@@ -3,6 +3,8 @@
 ## Build và content
 - [ ] `npm install` hoàn tất không lỗi.
 - [ ] `npm run format:check`, `npm run lint` và `npm run build` thành công.
+- [ ] `npm run catalog:sync` bóc tách đủ API articles từ 68 source files và cập nhật `docs/API_CATALOG_IMPORT_MATRIX.md`.
+- [ ] `npm run content:manifest` đồng bộ `src/content/generated/manifest.ts` với `content/articles/`.
 - [ ] Mỗi Markdown entry được import, metadata đầy đủ, IDs không trùng.
 - [ ] Related IDs và heading anchors hợp lệ.
 - [ ] Snippets/output, source/version và exception claims đã review.

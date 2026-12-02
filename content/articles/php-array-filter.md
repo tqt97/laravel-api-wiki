@@ -88,7 +88,7 @@ Không sửa array đang được duyệt bên trong callback; giữ callback th
 - Cần giữ key gốc để map kết quả về input.
 - Muốn lọc theo key bằng `ARRAY_FILTER_USE_KEY` hoặc theo value/key bằng `ARRAY_FILTER_USE_BOTH`.
 
-## Khi cân nhắc lựa chọn khác
+## Khi không dùng
 
 - Cần list tuần tự: dùng `array_values()` sau filter.
 - Cần pipeline Laravel: dùng Collection khi các operation tiếp theo thực sự thuộc Collection API.

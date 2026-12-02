@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "prebuild": "npm run content:manifest",
     "postbuild": "node scripts/generate-seo-pages.mjs",
+    "catalog:sync": "node scripts/import-api-catalog.mjs && npm run content:manifest",
+    "content:manifest": "node scripts/generate-content-manifest.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "lint": "tsc --noEmit",
     "format": "prettier --write .",

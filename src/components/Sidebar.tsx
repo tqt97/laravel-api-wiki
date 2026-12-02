@@ -1,99 +1,186 @@
-import { ChevronRight, Command, Search, X } from 'lucide-react';
-import type { Article } from '../content';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { ArticleMeta } from '../content';
 
 type SidebarProps = {
-  articles: Article[];
-  categories: string[];
-  visibleArticles: Article[];
+  contentMode: 'api' | 'articles';
+  apiCount: number;
+  articleCount: number;
+  visibleArticles: ArticleMeta[];
   selectedArticleId: string;
-  selectedCategory: string;
   searchQuery: string;
   selectedTag: string;
   isMobileNavigationOpen: boolean;
-  onSearchChange: (value: string) => void;
-  onCategoryChange: (value: string) => void;
+  onContentModeChange: (mode: 'api' | 'articles') => void;
   onClearFilters: () => void;
-  onOpenArticle: (article: Article) => void;
+  onOpenArticle: (article: ArticleMeta) => void;
 };
 
 export function Sidebar({
-  articles,
-  categories,
+  contentMode,
+  apiCount,
+  articleCount,
   visibleArticles,
   selectedArticleId,
-  selectedCategory,
   searchQuery,
   selectedTag,
   isMobileNavigationOpen,
-  onSearchChange,
-  onCategoryChange,
+  onContentModeChange,
   onClearFilters,
   onOpenArticle,
 }: SidebarProps) {
+  const groupArticleLimit = 80;
+  const selectedArticle = visibleArticles.find((article) => article.id === selectedArticleId);
+  const [openDomains, setOpenDomains] = useState<string[]>([]);
+  const [openCategories, setOpenCategories] = useState<string[]>([]);
+  const groupedArticles = useMemo(() => {
+    const groups: Record<string, Record<string, ArticleMeta[]>> = {};
+    visibleArticles.forEach((article) => {
+      const [domain, ...categoryParts] = article.category.split(' / ');
+      const category = categoryParts.join(' / ') || domain;
+      groups[domain] ??= {};
+      groups[domain][category] ??= [];
+      groups[domain][category].push(article);
+    });
+    if (selectedArticle) {
+      const [domain, ...categoryParts] = selectedArticle.category.split(' / ');
+      const category = categoryParts.join(' / ') || domain;
+      const group = groups[domain]?.[category];
+      if (group) {
+        groups[domain][category] = [
+          selectedArticle,
+          ...group.filter((article) => article.id !== selectedArticle.id),
+        ];
+      }
+    }
+    return groups;
+  }, [selectedArticle, visibleArticles]);
+  useEffect(() => {
+    const domainsToOpen = new Set<string>();
+    const categoriesToOpen = new Set<string>();
+    if (selectedArticle) {
+      const [domain, ...categoryParts] = selectedArticle.category.split(' / ');
+      const category = categoryParts.join(' / ') || domain;
+      domainsToOpen.add(domain);
+      categoriesToOpen.add(`${domain}::${category}`);
+    }
+    if (searchQuery || selectedTag) {
+      visibleArticles.forEach((article) => {
+        const [domain, ...categoryParts] = article.category.split(' / ');
+        const category = categoryParts.join(' / ') || domain;
+        domainsToOpen.add(domain);
+        categoriesToOpen.add(`${domain}::${category}`);
+      });
+    }
+    setOpenDomains([...domainsToOpen]);
+    setOpenCategories([...categoriesToOpen]);
+  }, [contentMode, searchQuery, selectedArticle, selectedTag, visibleArticles]);
+
+  const toggleDomain = (domain: string) => {
+    setOpenDomains((current) =>
+      current.includes(domain) ? current.filter((item) => item !== domain) : [...current, domain],
+    );
+  };
+  const toggleCategory = (key: string) => {
+    setOpenCategories((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
+  };
+
   return (
     <aside className={`sidebar ${isMobileNavigationOpen ? 'sidebar-open' : ''}`}>
-      <label className="search-box">
-        <Search size={16} />
-        <input
-          id="search"
-          placeholder="Tìm API, keyword..."
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
-        <kbd>
-          <Command size={10} /> K
-        </kbd>
-        {searchQuery && (
-          <button onClick={() => onSearchChange('')} aria-label="Xóa tìm kiếm">
-            <X size={14} />
-          </button>
-        )}
-      </label>
-      <div className="filter-row">
-        <span>{visibleArticles.length} MỤC</span>
-        {(searchQuery || selectedTag) && <button onClick={onClearFilters}>XÓA LỌC</button>}
-      </div>
-      <nav className="category-list" aria-label="Nhóm API">
+      <nav className="sidebar-tabs" aria-label="Loại nội dung">
         <button
-          className={`category-item ${selectedCategory === 'Tất cả' ? 'selected' : ''}`}
-          onClick={() => onCategoryChange('Tất cả')}
+          className={contentMode === 'api' ? 'active' : ''}
+          onClick={() => onContentModeChange('api')}
         >
-          <span>Tất cả API</span>
-          <b>{articles.length.toString().padStart(2, '0')}</b>
+          API <b>{apiCount.toLocaleString('vi-VN')}</b>
         </button>
-        {categories.map((category) => (
-          <button
-            key={category}
-            className={`category-item ${selectedCategory === category ? 'selected' : ''}`}
-            onClick={() => onCategoryChange(category)}
-          >
-            <span>{category}</span>
-            <b>
-              {articles
-                .filter((article) => article.category === category)
-                .length.toString()
-                .padStart(2, '0')}
-            </b>
-          </button>
-        ))}
+        <button
+          className={contentMode === 'articles' ? 'active' : ''}
+          onClick={() => onContentModeChange('articles')}
+        >
+          Bài viết <b>{articleCount.toLocaleString('vi-VN')}</b>
+        </button>
       </nav>
-      <div className="article-list-label">{searchQuery ? 'KẾT QUẢ TÌM KIẾM' : 'GỢI Ý TRA CỨU'}</div>
+      {(searchQuery || selectedTag) && (
+        <div className="filter-row">
+          <span>Đang lọc nội dung</span>
+          <button onClick={onClearFilters}>XÓA LỌC</button>
+        </div>
+      )}
+      <div className="sidebar-section-heading article-list-heading">
+        <span>NỘI DUNG</span>
+      </div>
       <div className="article-list">
         {visibleArticles.length ? (
-          visibleArticles.map((article, index) => (
-            <button
-              key={article.id}
-              className={`article-nav ${selectedArticleId === article.id ? 'active' : ''}`}
-              onClick={() => onOpenArticle(article)}
-            >
-              <span className="article-index">{String(index + 1).padStart(2, '0')}</span>
-              <span className="article-nav-copy">
-                <strong>{article.title}</strong>
-                <small>{article.category.split(' / ')[1] ?? article.category}</small>
-              </span>
-              <ChevronRight size={14} />
-            </button>
-          ))
+          Object.entries(groupedArticles).map(([domain, categoryGroups]) => {
+            const isDomainOpen = openDomains.includes(domain);
+            const domainArticles = Object.values(categoryGroups).flat();
+            return (
+              <section className={`nav-domain ${isDomainOpen ? 'open' : ''}`} key={domain}>
+                <button
+                  className="nav-domain-toggle"
+                  aria-expanded={isDomainOpen}
+                  onClick={() => toggleDomain(domain)}
+                >
+                  <span>
+                    <ChevronDown size={13} />
+                    {domain}
+                  </span>
+                  <b>{domainArticles.length}</b>
+                </button>
+                {isDomainOpen && (
+                  <div className="nav-domain-content">
+                    {Object.entries(categoryGroups).map(([category, groupArticles]) => {
+                      const categoryKey = `${domain}::${category}`;
+                      const isCategoryOpen = openCategories.includes(categoryKey);
+                      return (
+                        <section
+                          className={`api-group ${isCategoryOpen ? 'open' : ''}`}
+                          key={categoryKey}
+                        >
+                          <button
+                            className="api-group-toggle"
+                            aria-expanded={isCategoryOpen}
+                            onClick={() => toggleCategory(categoryKey)}
+                          >
+                            <span>
+                              <ChevronDown size={13} />
+                              {category}
+                            </span>
+                            <b>{groupArticles.length}</b>
+                          </button>
+                          {isCategoryOpen && (
+                            <div className="api-group-items">
+                              {groupArticles.slice(0, groupArticleLimit).map((article) => (
+                                <button
+                                  key={article.id}
+                                  className={`article-nav ${selectedArticleId === article.id ? 'active' : ''}`}
+                                  onClick={() => onOpenArticle(article)}
+                                >
+                                  <span className="article-nav-copy">
+                                    <strong>{article.title}</strong>
+                                  </span>
+                                  <ChevronRight size={14} />
+                                </button>
+                              ))}
+                              {groupArticles.length > groupArticleLimit && (
+                                <div className="article-list-more">
+                                  Hiển thị {groupArticleLimit} / {groupArticles.length} bài trong
+                                  nhóm
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })
         ) : (
           <div className="no-results">
             Không tìm thấy kết quả.

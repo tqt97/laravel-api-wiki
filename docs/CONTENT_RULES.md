@@ -51,6 +51,7 @@ Các mục `Bản chất`, `Khi dùng`, `Khi không dùng`, `Lưu ý`, `API liê
 - Định nghĩa thuật ngữ khi xuất hiện lần đầu hoặc link glossary.
 - Tránh lời quảng cáo, khẳng định tuyệt đối, filler và paraphrase docs.
 - Một bài một mục tiêu tra cứu; gộp chỉ khi APIs phải hiểu chung mới chọn đúng.
+- Với bài nhập từ `api-catalog/`, importer phải tách mỗi API token ở heading `####` thành một bài riêng. Chỉ giữ nhóm trong một bài khi không thể hiểu đúng interface nếu tách khỏi context; matrix phải ghi rõ source section, API focus và evidence limit.
 
 ## 8. Metadata
 

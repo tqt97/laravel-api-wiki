@@ -25,6 +25,9 @@ Giảm thời gian tra cứu API và giảm việc chọn nhầm method bằng c
 - [x] Filter category/tag, keyboard shortcut.
 - [x] Article view, TOC, related links, responsive và dark mode.
 - [x] Sáu bài mẫu PHP/Laravel.
+- [x] Bóc tách 68 source files từ `api-catalog/` thành 1.029 API articles và có import matrix.
+- [x] Bổ sung 68 bài tổng hợp vào tab `Bài viết`, tách biệt với tab `API`.
+- [x] Tách content thành `content/articles/api/` và `content/articles/guides/`; generate metadata manifest và lazy-load body.
 - [x] Clean article/tag URLs, static SEO pages, OG image và Vercel configuration.
 - [x] Prettier và GitHub Actions quality CI.
 
@@ -37,7 +40,8 @@ Giảm thời gian tra cứu API và giảm việc chọn nhầm method bằng c
 - Thêm thêm các cụm Request/Validation/Cache/Queues/Database theo template.
 
 ### 0.3 — Search and navigation
-- Xây generated manifest và lazy-load article bodies khi corpus tăng.
+- [x] Xây generated manifest và lazy-load article bodies.
+- Tách manifest/search index theo content type nếu metadata vượt ngưỡng initial bundle hiện tại.
 - Highlight query trong kết quả; recent searches; `/` shortcut.
 - Filter theo owner/class, version và difficulty.
 

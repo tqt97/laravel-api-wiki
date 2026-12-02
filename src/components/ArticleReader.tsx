@@ -1,13 +1,13 @@
 import { ArrowUpRight, ChevronRight, Clock3, Hash, PanelRightClose } from 'lucide-react';
-import type { Article } from '../content';
+import type { Article, ArticleMeta } from '../content';
 import { MarkdownContent } from './MarkdownContent';
 
 type ArticleReaderProps = {
   article: Article;
-  relatedArticles: Article[];
+  relatedArticles: ArticleMeta[];
   onToggleToc: () => void;
   onTagFilter: (tag: string) => void;
-  onOpenArticle: (article: Article) => void;
+  onOpenArticle: (article: ArticleMeta) => void;
 };
 
 export function ArticleReader({
@@ -35,8 +35,6 @@ export function ArticleReader({
       <article className="article-content">
         <div className="article-kicker">
           <span className="kicker-dot" />
-          {article.source}
-          <span className="kicker-sep">/</span>
           {article.level.toUpperCase()}
         </div>
         <h1>{article.title}</h1>
