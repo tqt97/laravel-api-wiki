@@ -1,0 +1,31 @@
+{
+  "name": "laravel-api-wiki",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A fast, searchable Vietnamese reference wiki for Laravel and PHP APIs.",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "postbuild": "node scripts/generate-seo-pages.mjs",
+    "preview": "vite preview --host 0.0.0.0",
+    "lint": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "dompurify": "^3.2.3",
+    "fuse.js": "^7.1.0",
+    "lucide-react": "^0.468.0",
+    "marked": "^15.0.7",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "prettier": "^3.10.1",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.7"
+  }
+}
